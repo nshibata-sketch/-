@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="ja" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>イベント受付＆待ち時間案内システム (スマホ最適化版)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;800;900&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,700,0,0" />
+  <!-- HTML5 QR Code Scanner Library -->
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .pulse-ring {
+      animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.85; transform: scale(1.03); }
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.05);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 4px;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #print-modal, #print-modal * { visibility: visible; }
+      #print-modal { position: absolute; left: 0; top: 0; width: 100%; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-full flex flex-col overflow-x-hidden select-none">
+
+  <!-- Navigation Header (Mobile Responsive) -->
+  <header class="bg-slate-900 text-white px-3 sm:px-4 py-2.5 shadow-md shrink-0 border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+      
+      <!-- Top Title & Badge -->
+      <div class="flex items-center justify-between sm:justify-start space-x-2">
+        <div class="flex items-center space-x-2">
+          <span class="material-symbols-outlined text-amber-400 text-2xl sm:text-3xl">confirmation_number</span>
+          <h1 class="text-sm sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5">
+            <span>イベント受付＆待ち時間</span>
+            <span class="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap">リアルタイム</span>
+          </h1>
+        </div>
+        <!-- Sound Quick Test for Mobile -->
+        <button onclick="testSound()" class="sm:hidden bg-slate-800 hover:bg-slate-700 text-amber-300 p-1.5 rounded-xl transition flex items-center justify-center shrink-0 border border-slate-700 active:scale-95">
+          <span class="material-symbols-outlined text-xl">volume_up</span>
+        </button>
+      </div>
+
+      <!-- Scrollable Mobile Button Toolbar -->
+      <div class="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
+        <button onclick="openQrScannerModal()" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-2 rounded-xl font-black transition flex items-center space-x-1 shadow cursor-pointer shrink-0 active:scale-95">
+          <span class="material-symbols-outlined text-lg">qr_code_scanner</span>
+          <span>QRスキャン</span>
+        </button>
+        <button onclick="testSound()" class="hidden sm:flex bg-amber-500 hover:bg-amber-400 text-slate-900 px-3 py-2 rounded-xl font-black transition items-center space-x-1 shadow cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-base">volume_up</span>
+          <span>音声テスト</span>
+        </button>
+        <button id="mode-staff-btn" onclick="switchMode('staff')" class="px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 bg-indigo-600 text-white shadow shrink-0">
+          <span class="material-symbols-outlined text-base">badge</span>
+          <span>スタッフ</span>
+        </button>
+        <button id="mode-monitor-btn" onclick="switchMode('monitor')" class="px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 text-slate-300 hover:text-white hover:bg-slate-800 shrink-0">
+          <span class="material-symbols-outlined text-base">tv</span>
+          <span>会場モニター</span>
+        </button>
+        <button onclick="openMonitorWindow()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 px-2.5 py-2 rounded-xl font-bold transition flex items-center space-x-1 shrink-0">
+          <span class="material-symbols-outlined text-base">open_in_new</span>
+          <span class="hidden md:inline">別窓</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-2.5 sm:p-4 md:p-5 flex flex-col min-h-0 overflow-y-auto">
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-banner" class="hidden fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2.5 sm:px-6 sm:py-3 rounded-2xl shadow-2xl flex items-center space-x-2 font-extrabold text-xs sm:text-base border-2 border-emerald-300 transition-all duration-300 max-w-[90vw] text-center">
+      <span class="material-symbols-outlined text-xl sm:text-2xl shrink-0">check_circle</span>
+      <span id="toast-message" class="truncate">QRコードを読み取りました！</span>
+    </div>
+
+    <!-- ================= STAFF VIEW ================= -->
+    <div id="staff-view" class="space-y-3 sm:space-y-4">
+      
+      <!-- Operational Status Header Banner -->
+      <div class="bg-indigo-900 text-white p-3 sm:p-4 rounded-2xl shadow flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+        <div class="flex items-center space-x-2">
+          <span class="material-symbols-outlined text-amber-400 text-xl sm:text-2xl shrink-0">info</span>
+          <span class="text-xs sm:text-sm font-bold leading-tight">整理券のQRコードをブースで読み取ると、自動で案内完了処理されます。</span>
+        </div>
+        <div class="flex items-center space-x-2 w-full sm:w-auto justify-end">
+          <button onclick="openPrintModal()" class="flex-1 sm:flex-initial bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs px-3 py-2 rounded-xl font-black transition flex items-center justify-center space-x-1 shadow active:scale-95">
+            <span class="material-symbols-outlined text-base">qr_code_2</span>
+            <span>整理券QR確認</span>
+          </button>
+          <button onclick="resetAllData()" class="bg-rose-800 hover:bg-rose-700 text-rose-100 text-xs px-3 py-2 rounded-xl font-bold transition flex items-center justify-center space-x-1 border border-rose-600 shrink-0 active:scale-95">
+            <span class="material-symbols-outlined text-base">restart_alt</span>
+            <span>リセット</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Scan Input Bar for Booth Staff -->
+      <div class="bg-white p-3 sm:p-4 rounded-2xl border-2 border-purple-300 shadow flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <div class="flex items-center space-x-2">
+          <span class="material-symbols-outlined text-purple-600 text-2xl shrink-0">qr_code_scanner</span>
+          <div>
+            <div class="font-black text-xs sm:text-sm text-slate-900">手動QR・整理券番号スキャン</div>
+            <div class="text-[11px] text-slate-500 font-bold">番号入力で案内完了に更新</div>
+          </div>
+        </div>
+        <div class="flex items-center space-x-1.5 w-full sm:w-auto">
+          <input type="text" id="manual-qr-input" placeholder="例: R-001 や B-002" class="flex-1 sm:w-44 px-3 py-2 border-2 border-slate-300 rounded-xl font-mono text-sm font-bold focus:border-purple-600 outline-none uppercase" onkeydown="if(event.key==='Enter') processScanCode(this.value)">
+          <button onclick="processScanCode(document.getElementById('manual-qr-input').value)" class="bg-purple-600 hover:bg-purple-700 text-white font-extrabold px-4 py-2 rounded-xl text-xs sm:text-sm transition shrink-0 active:scale-95">
+            完了化
+          </button>
+        </div>
+      </div>
+
+      <!-- Activity Cards Container Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-5">
+        
+        <!-- STAFF: Activity 1 (RC Car / ラジコン) -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border-3 border-amber-400 shadow-lg flex flex-col justify-between space-y-3.5">
+          <div class="space-y-3.5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-2.5">
+              <div>
+                <span class="text-amber-700 font-extrabold text-[11px] tracking-wider uppercase bg-amber-100 px-2 py-0.5 rounded-md">Activity 01</span>
+                <h3 class="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
+                  <span class="text-2xl sm:text-3xl">🏎️</span>
+                  <span>ラジコン</span>
+                </h3>
+              </div>
+              <div class="text-right bg-amber-50 border border-amber-300 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-2xl shadow-sm">
+                <div class="text-[10px] sm:text-xs font-bold text-amber-800">推定待ち時間</div>
+                <div class="text-2xl sm:text-3xl font-black text-amber-600"><span id="staff-rc-wait">0</span> <span class="text-xs font-bold">分</span></div>
+              </div>
+            </div>
+
+            <!-- Queue Summary Counters -->
+            <div class="grid grid-cols-2 gap-2 text-center text-xs font-bold">
+              <div class="bg-slate-100 p-2.5 rounded-2xl border border-slate-200">
+                <div class="text-slate-500 text-[11px] font-bold mb-0.5">待機中</div>
+                <div class="text-lg sm:text-xl font-black text-slate-800"><span id="staff-rc-count">0</span> 名</div>
+              </div>
+              <div class="bg-slate-100 p-2.5 rounded-2xl border border-slate-200">
+                <div class="text-slate-500 text-[11px] font-bold mb-0.5">直近案内番号</div>
+                <div class="text-lg sm:text-xl font-black text-emerald-600 truncate" id="staff-rc-calling-summary">-</div>
+              </div>
+            </div>
+
+            <!-- Issue Ticket Controls -->
+            <div class="bg-amber-50/80 p-3 sm:p-3.5 rounded-2xl border border-amber-200 space-y-2">
+              <div class="text-[11px] font-bold text-amber-900 flex items-center justify-between">
+                <span>整理券の発行</span>
+                <span class="text-amber-700 font-mono font-bold">Prefix: R-XXX</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="issueTicket('RC')" class="bg-amber-500 hover:bg-amber-600 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">add_circle</span>
+                  <span>+1名 発行</span>
+                </button>
+                <button onclick="issueTicketBulk('RC', 5)" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold py-3 px-2 rounded-xl text-xs flex items-center justify-center space-x-1 transition cursor-pointer border border-amber-300 active:scale-95 min-h-[48px]">
+                  <span class="material-symbols-outlined text-base">group_add</span>
+                  <span>+5名 一括</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Call & Progress Control -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold text-slate-600">呼び出し・案内コントロール</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="callNext('RC')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">campaign</span>
+                  <span>次を呼び出す</span>
+                </button>
+                <button onclick="completeCurrent('RC')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">check_circle</span>
+                  <span>案内完了</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Queue List Display -->
+            <div class="space-y-1">
+              <div class="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
+                <span class="material-symbols-outlined text-sm text-amber-500">list_alt</span>
+                <span>待機中リスト</span>
+              </div>
+              <div id="staff-rc-waiting-box" class="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-2xl min-h-[46px] max-h-[110px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAFF: Activity 2 (Ball Scooping / ボールすくい) -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border-3 border-sky-400 shadow-lg flex flex-col justify-between space-y-3.5">
+          <div class="space-y-3.5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-2.5">
+              <div>
+                <span class="text-sky-700 font-extrabold text-[11px] tracking-wider uppercase bg-sky-100 px-2 py-0.5 rounded-md">Activity 02</span>
+                <h3 class="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
+                  <span class="text-2xl sm:text-3xl">🎈</span>
+                  <span>ボールすくい</span>
+                </h3>
+              </div>
+              <div class="text-right bg-sky-50 border border-sky-300 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-2xl shadow-sm">
+                <div class="text-[10px] sm:text-xs font-bold text-sky-800">推定待ち時間</div>
+                <div class="text-2xl sm:text-3xl font-black text-sky-600"><span id="staff-bs-wait">0</span> <span class="text-xs font-bold">分</span></div>
+              </div>
+            </div>
+
+            <!-- Queue Summary Counters -->
+            <div class="grid grid-cols-2 gap-2 text-center text-xs font-bold">
+              <div class="bg-slate-100 p-2.5 rounded-2xl border border-slate-200">
+                <div class="text-slate-500 text-[11px] font-bold mb-0.5">待機中</div>
+                <div class="text-lg sm:text-xl font-black text-slate-800"><span id="staff-bs-count">0</span> 名</div>
+              </div>
+              <div class="bg-slate-100 p-2.5 rounded-2xl border border-slate-200">
+                <div class="text-slate-500 text-[11px] font-bold mb-0.5">直近案内番号</div>
+                <div class="text-lg sm:text-xl font-black text-emerald-600 truncate" id="staff-bs-calling-summary">-</div>
+              </div>
+            </div>
+
+            <!-- Issue Ticket Controls -->
+            <div class="bg-sky-50/80 p-3 sm:p-3.5 rounded-2xl border border-sky-200 space-y-2">
+              <div class="text-[11px] font-bold text-sky-900 flex items-center justify-between">
+                <span>整理券の発行</span>
+                <span class="text-sky-700 font-mono font-bold">Prefix: B-XXX</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="issueTicket('BS')" class="bg-sky-500 hover:bg-sky-600 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">add_circle</span>
+                  <span>+1名 発行</span>
+                </button>
+                <button onclick="issueTicketBulk('BS', 5)" class="bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold py-3 px-2 rounded-xl text-xs flex items-center justify-center space-x-1 transition cursor-pointer border border-sky-300 active:scale-95 min-h-[48px]">
+                  <span class="material-symbols-outlined text-base">group_add</span>
+                  <span>+5名 一括</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Call & Progress Control -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold text-slate-600">呼び出し・案内コントロール</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="callNext('BS')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">campaign</span>
+                  <span>次を呼び出す</span>
+                </button>
+                <button onclick="completeCurrent('BS')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 px-2 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-1 shadow active:scale-95 transition cursor-pointer min-h-[48px]">
+                  <span class="material-symbols-outlined text-lg">check_circle</span>
+                  <span>案内完了</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Queue List Display -->
+            <div class="space-y-1">
+              <div class="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
+                <span class="material-symbols-outlined text-sm text-sky-500">list_alt</span>
+                <span>待機中リスト</span>
+              </div>
+              <div id="staff-bs-waiting-box" class="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-2xl min-h-[46px] max-h-[110px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ================= VENUE MONITOR VIEW ================= -->
+    <div id="monitor-view" class="hidden flex-1 flex flex-col min-h-0 space-y-2.5">
+      
+      <!-- Monitor Header Controls Bar -->
+      <div class="bg-slate-900 text-white px-3 py-2 rounded-2xl flex justify-between items-center shrink-0 border border-slate-800 shadow">
+        <div class="flex items-center space-x-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-extrabold text-xs sm:text-sm text-slate-100 truncate">会場案内モニター (自動更新)</span>
+        </div>
+        <div class="flex items-center space-x-1.5">
+          <button onclick="testSound()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-xs px-2.5 py-1.5 rounded-xl flex items-center space-x-1 shadow transition cursor-pointer active:scale-95">
+            <span class="material-symbols-outlined text-sm">volume_up</span>
+            <span class="hidden sm:inline">音声ON</span>
+          </button>
+          <button onclick="toggleFullscreen()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs px-3 py-1.5 rounded-xl flex items-center space-x-1 shadow transition cursor-pointer active:scale-95">
+            <span class="material-symbols-outlined text-base">fullscreen</span>
+            <span>全画面</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Activity Cards Container (Fits Mobile/Tablet Screen) -->
+      <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-0">
+        
+        <!-- MONITOR: RC Car Card -->
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 border-4 border-amber-500 shadow-xl flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex flex-col flex-1 justify-between min-h-0 space-y-2">
+            
+            <!-- Header & Big Wait Time -->
+            <div class="flex justify-between items-center border-b-2 border-slate-100 pb-2 shrink-0">
+              <div>
+                <span class="text-amber-600 font-black text-[10px] sm:text-xs tracking-wider uppercase">Activity 01</span>
+                <h3 class="text-xl sm:text-3xl font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
+                  <span class="text-2xl sm:text-4xl">🏎️</span>
+                  <span>ラジコン</span>
+                </h3>
+              </div>
+              <div class="text-right bg-amber-50 border-2 border-amber-300 px-3 py-1.5 sm:px-5 sm:py-2 rounded-2xl shadow-sm shrink-0">
+                <div class="text-[10px] sm:text-xs font-extrabold text-amber-800">およその待ち時間</div>
+                <div class="text-4xl sm:text-6xl md:text-7xl font-black text-amber-600 tracking-tight leading-none mt-0.5"><span id="mon-rc-wait">0</span> <span class="text-sm sm:text-2xl font-bold">分</span></div>
+              </div>
+            </div>
+
+            <!-- Currently Calling Section -->
+            <div class="space-y-1 flex-1 min-h-0 flex flex-col justify-center">
+              <div class="text-[11px] sm:text-xs font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1 shrink-0">
+                <span class="material-symbols-outlined text-lg text-emerald-500">campaign</span>
+                <span>ただいまご案内中の番号</span>
+              </div>
+              <div id="mon-rc-calling-box" class="flex flex-wrap gap-2 p-2.5 bg-emerald-50 border-2 border-emerald-400 rounded-2xl items-center flex-1 min-h-[60px] max-h-[120px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+
+            <!-- Waiting Queue Section -->
+            <div class="space-y-1 shrink-0">
+              <div class="text-[11px] sm:text-xs font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
+                <span class="material-symbols-outlined text-lg text-amber-500">hourglass_top</span>
+                <span>次にお待ちの番号 (<span id="mon-rc-waiting-num">0</span>名)</span>
+              </div>
+              <div id="mon-rc-waiting-box" class="flex flex-wrap gap-1.5 p-2 bg-slate-50 border-2 border-slate-200 rounded-2xl items-center min-h-[44px] max-h-[85px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+
+          </div>
+
+          <div class="text-[10px] sm:text-xs text-slate-500 text-center font-bold pt-1.5 mt-1 border-t border-slate-100 shrink-0">
+            ※ 不在時はお近くの係員にお申し出ください。
+          </div>
+        </div>
+
+        <!-- MONITOR: Ball Scooping Card -->
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 border-4 border-sky-500 shadow-xl flex flex-col justify-between min-h-0 overflow-hidden">
+          <div class="flex flex-col flex-1 justify-between min-h-0 space-y-2">
+            
+            <!-- Header & Big Wait Time -->
+            <div class="flex justify-between items-center border-b-2 border-slate-100 pb-2 shrink-0">
+              <div>
+                <span class="text-sky-600 font-black text-[10px] sm:text-xs tracking-wider uppercase">Activity 02</span>
+                <h3 class="text-xl sm:text-3xl font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
+                  <span class="text-2xl sm:text-4xl">🎈</span>
+                  <span>ボールすくい</span>
+                </h3>
+              </div>
+              <div class="text-right bg-sky-50 border-2 border-sky-300 px-3 py-1.5 sm:px-5 sm:py-2 rounded-2xl shadow-sm shrink-0">
+                <div class="text-[10px] sm:text-xs font-extrabold text-sky-800">およその待ち時間</div>
+                <div class="text-4xl sm:text-6xl md:text-7xl font-black text-sky-600 tracking-tight leading-none mt-0.5"><span id="mon-bs-wait">0</span> <span class="text-sm sm:text-2xl font-bold">分</span></div>
+              </div>
+            </div>
+
+            <!-- Currently Calling Section -->
+            <div class="space-y-1 flex-1 min-h-0 flex flex-col justify-center">
+              <div class="text-[11px] sm:text-xs font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1 shrink-0">
+                <span class="material-symbols-outlined text-lg text-emerald-500">campaign</span>
+                <span>ただいまご案内中の番号</span>
+              </div>
+              <div id="mon-bs-calling-box" class="flex flex-wrap gap-2 p-2.5 bg-emerald-50 border-2 border-emerald-400 rounded-2xl items-center flex-1 min-h-[60px] max-h-[120px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+
+            <!-- Waiting Queue Section -->
+            <div class="space-y-1 shrink-0">
+              <div class="text-[11px] sm:text-xs font-extrabold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
+                <span class="material-symbols-outlined text-lg text-sky-500">hourglass_top</span>
+                <span>次にお待ちの番号 (<span id="mon-bs-waiting-num">0</span>名)</span>
+              </div>
+              <div id="mon-bs-waiting-box" class="flex flex-wrap gap-1.5 p-2 bg-slate-50 border-2 border-slate-200 rounded-2xl items-center min-h-[44px] max-h-[85px] overflow-y-auto">
+                <!-- Badges -->
+              </div>
+            </div>
+
+          </div>
+
+          <div class="text-[10px] sm:text-xs text-slate-500 text-center font-bold pt-1.5 mt-1 border-t border-slate-100 shrink-0">
+            ※ 不在時はお近くの係員にお申し出ください。
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ================= QR SCANNER MODAL (FOR BOOTH STAFF) ================= -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-lg rounded-3xl p-4 sm:p-5 shadow-2xl space-y-3 border-4 border-purple-500 max-h-[95vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2.5">
+        <div class="flex items-center space-x-2">
+          <span class="material-symbols-outlined text-purple-600 text-2xl">qr_code_scanner</span>
+          <h3 class="text-lg sm:text-xl font-black text-slate-900">ブース用 QRリーダー</h3>
+        </div>
+        <button onclick="closeQrScannerModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full">
+          <span class="material-symbols-outlined text-2xl">close</span>
+        </button>
+      </div>
+
+      <p class="text-xs font-bold text-slate-600 leading-tight">
+        整理券裏面のQRコードをかざすと、自動で案内完了になります。
+      </p>
+
+      <!-- Camera Select & Protocol Notice -->
+      <div id="camera-select-container" class="hidden flex items-center space-x-2">
+        <label for="camera-select" class="text-xs font-bold text-slate-700 whitespace-nowrap">カメラ:</label>
+        <select id="camera-select" onchange="switchCamera(this.value)" class="w-full p-2 border border-slate-300 rounded-xl text-xs font-bold bg-slate-50 outline-none"></select>
+      </div>
+
+      <div id="http-warning" class="hidden p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-[11px] font-bold text-amber-800 leading-tight">
+        ⚠️ <strong>スマホでカメラが起動しない場合</strong><br>
+        スマホはセキュリティ上、<strong>HTTPS（https://〜）接続時</strong>のみカメラが許可されます。`file://`や`http://`通信では手動スキャン入力をご利用ください。
+      </div>
+
+      <!-- Video Scanner Container -->
+      <div id="qr-reader" class="w-full rounded-2xl overflow-hidden border-2 border-purple-200 bg-slate-900 min-h-[200px]"></div>
+
+      <div class="bg-purple-50 p-2.5 rounded-2xl border border-purple-200 text-center">
+        <span class="text-xs font-bold text-purple-900">読み取り結果: </span>
+        <span id="qr-scan-result" class="font-mono font-black text-sm sm:text-base text-purple-700">待機中...</span>
+      </div>
+
+      <button onclick="closeQrScannerModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-extrabold py-3 rounded-xl transition text-sm active:scale-95">
+        閉じる
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= TICKET PRINT & QR MODAL ================= -->
+  <div id="print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white w-full max-w-3xl rounded-3xl p-4 sm:p-6 shadow-2xl space-y-3.5 border-2 border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2.5 no-print">
+        <div class="flex items-center space-x-2">
+          <span class="material-symbols-outlined text-amber-500 text-2xl">qr_code_2</span>
+          <h3 class="text-lg sm:text-xl font-black text-slate-900">整理券QRコード確認</h3>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button onclick="window.print()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1 active:scale-95">
+            <span class="material-symbols-outlined text-sm">print</span>
+            <span>印刷</span>
+          </button>
+          <button onclick="closePrintModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-full">
+            <span class="material-symbols-outlined text-2xl">close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-500 font-bold no-print">
+        ※ 整理券裏面に貼付・印刷可能なQRコード一覧です。
+      </div>
+
+      <div id="print-tickets-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <!-- Ticket Cards Generated via JS -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State Management
+    let queueList = [];
+    let counters = { RC: 0, BS: 0 };
+    let html5QrCodeScanner = null;
+    let isScanning = false;
+    let lastScannedCode = "";
+    let lastScanTime = 0;
+
+    const config = {
+      RC: { name: 'ラジコン', prefix: 'R', time: 5, capacity: 2 },
+      BS: { name: 'ボールすくい', prefix: 'B', time: 3, capacity: 3 }
+    };
+
+    // BroadcastChannel for instant multi-screen / multi-window sync
+    const bc = new BroadcastChannel('event_queue_channel');
+
+    bc.onmessage = (event) => {
+      if (event.data && event.data.type === 'SYNC_STATE') {
+        queueList = event.data.queueList || [];
+        counters = event.data.counters || { RC: 0, BS: 0 };
+        renderAll();
+        if (event.data.playChime) {
+          playChimeSound();
+        }
+      }
+    };
+
+    // Save State & Notify All Windows
+    function saveAndSync(playChime = false) {
+      localStorage.setItem('event_queue_data', JSON.stringify(queueList));
+      localStorage.setItem('event_queue_counters', JSON.stringify(counters));
+      bc.postMessage({ type: 'SYNC_STATE', queueList, counters, playChime });
+      renderAll();
+      if (playChime) playChimeSound();
+    }
+
+    // Load State from LocalStorage
+    function loadState() {
+      try {
+        const savedData = localStorage.getItem('event_queue_data');
+        const savedCounters = localStorage.getItem('event_queue_counters');
+        if (savedData) queueList = JSON.parse(savedData);
+        if (savedCounters) counters = JSON.parse(savedCounters);
+      } catch(e) {
+        console.warn("Load state failed", e);
+      }
+    }
+
+    // Calculate Wait Time
+    function calculateWaitTime(type) {
+      const waitingCount = queueList.filter(q => q.type === type && q.status === '待機中').length;
+      if (waitingCount === 0) return 0;
+      return Math.ceil((waitingCount / config[type].capacity) * config[type].time);
+    }
+
+    // Ticket Actions
+    function issueTicket(type) {
+      counters[type] = (counters[type] || 0) + 1;
+      const ticketNo = `${config[type].prefix}-${String(counters[type]).padStart(3, '0')}`;
+      queueList.push({
+        id: Date.now() + Math.random(),
+        ticket: ticketNo,
+        type: type,
+        status: '待機中',
+        timestamp: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+      });
+      saveAndSync(false);
+    }
+
+    function issueTicketBulk(type, count) {
+      for (let i = 0; i < count; i++) {
+        counters[type] = (counters[type] || 0) + 1;
+        const ticketNo = `${config[type].prefix}-${String(counters[type]).padStart(3, '0')}`;
+        queueList.push({
+          id: Date.now() + Math.random() + i,
+          ticket: ticketNo,
+          type: type,
+          status: '待機中',
+          timestamp: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+      saveAndSync(false);
+    }
+
+    function callNext(type) {
+      const waitingItem = queueList.find(q => q.type === type && q.status === '待機中');
+      if (waitingItem) {
+        waitingItem.status = '呼び出し中';
+        saveAndSync(true);
+      }
+    }
+
+    function completeCurrent(type) {
+      const callingItems = queueList.filter(q => q.type === type && q.status === '呼び出し中');
+      if (callingItems.length > 0) {
+        callingItems.forEach(q => q.status = '完了');
+        saveAndSync(false);
+      }
+    }
+
+    // Process Scanned QR Code or Manual Code
+    function processScanCode(code) {
+      if (!code) return;
+      const cleanCode = code.trim().toUpperCase();
+      
+      const targetItem = queueList.find(q => q.ticket.toUpperCase() === cleanCode && q.status !== '完了');
+      if (targetItem) {
+        targetItem.status = '完了';
+        saveAndSync(false);
+        showToast(`${cleanCode} 案内完了に更新しました！`);
+        document.getElementById('qr-scan-result').innerText = `${cleanCode} (完了)`;
+      } else {
+        const alreadyDone = queueList.find(q => q.ticket.toUpperCase() === cleanCode && q.status === '完了');
+        if (alreadyDone) {
+          showToast(`${cleanCode} は既に完了しています`, true);
+          document.getElementById('qr-scan-result').innerText = `${cleanCode} (完了済み)`;
+        } else {
+          showToast(`該当整理券 (${cleanCode}) が見つかりません`, true);
+          document.getElementById('qr-scan-result').innerText = `${cleanCode} (未登録)`;
+        }
+      }
+      document.getElementById('manual-qr-input').value = '';
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast-banner');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.innerText = msg;
+      
+      if (isError) {
+        toast.className = "fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 bg-rose-600 text-white px-4 py-2.5 sm:px-6 sm:py-3 rounded-2xl shadow-2xl flex items-center space-x-2 font-extrabold text-xs sm:text-base border-2 border-rose-300 transition-all duration-300 max-w-[90vw] text-center";
+      } else {
+        toast.className = "fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2.5 sm:px-6 sm:py-3 rounded-2xl shadow-2xl flex items-center space-x-2 font-extrabold text-xs sm:text-base border-2 border-emerald-300 transition-all duration-300 max-w-[90vw] text-center";
+      }
+      
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3000);
+    }
+
+    function resetAllData() {
+      if (confirm('本日のすべての整理券・待機データをリセットしますか？')) {
+        queueList = [];
+        counters = { RC: 0, BS: 0 };
+        saveAndSync(false);
+      }
+    }
+
+    // Modal Control & QR Generator
+    async function openQrScannerModal() {
+      document.getElementById('qr-modal').classList.remove('hidden');
+      
+      if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        document.getElementById('http-warning').classList.remove('hidden');
+      } else {
+        document.getElementById('http-warning').classList.add('hidden');
+      }
+
+      if (isScanning) return;
+
+      if (!html5QrCodeScanner) {
+        html5QrCodeScanner = new Html5Qrcode("qr-reader");
+      }
+
+      try {
+        const cameras = await Html5Qrcode.getCameras();
+        if (cameras && cameras.length > 0) {
+          const select = document.getElementById('camera-select');
+          select.innerHTML = cameras.map(c => `<option value="${c.id}">${c.label || 'カメラ ' + c.id}</option>`).join('');
+          
+          let backCam = cameras.find(c => {
+            const lbl = (c.label || '').toLowerCase();
+            return lbl.includes('back') || lbl.includes('rear') || lbl.includes('背面') || lbl.includes('外');
+          });
+          let selectedId = backCam ? backCam.id : cameras[cameras.length - 1].id;
+          select.value = selectedId;
+          document.getElementById('camera-select-container').classList.remove('hidden');
+
+          await startScanning(selectedId);
+        } else {
+          await startScanning({ facingMode: "environment" });
+        }
+      } catch (err) {
+        try {
+          await startScanning({ facingMode: "environment" });
+        } catch (e) {
+          showCameraError(e);
+        }
+      }
+    }
+
+    async function startScanning(cameraConfig) {
+      if (isScanning) {
+        try {
+          await html5QrCodeScanner.stop();
+        } catch(e) {}
+        isScanning = false;
+      }
+
+      try {
+        await html5QrCodeScanner.start(
+          cameraConfig,
+          {
+            fps: 10,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const minDim = Math.min(viewfinderWidth, viewfinderHeight);
+              return { width: Math.floor(minDim * 0.75), height: Math.floor(minDim * 0.75) };
+            }
+          },
+          (decodedText) => {
+            const now = Date.now();
+            if (decodedText === lastScannedCode && now - lastScanTime < 3000) {
+              return;
+            }
+            lastScannedCode = decodedText;
+            lastScanTime = now;
+            processScanCode(decodedText);
+          },
+          (errorMessage) => {}
+        );
+        isScanning = true;
+      } catch (err) {
+        showCameraError(err);
+      }
+    }
+
+    async function switchCamera(deviceId) {
+      if (deviceId) {
+        await startScanning(deviceId);
+      }
+    }
+
+    function showCameraError(err) {
+      console.warn("Camera access failed", err);
+      let errMsg = "カメラ許可を確認してください。";
+      if (window.location.protocol === 'file:') {
+        errMsg = "ローカルファイル(file://)制限のためスマホでカメラが起動しません。https://接続か手動入力をご利用ください。";
+      }
+
+      document.getElementById('qr-reader').innerHTML = `
+        <div class="p-4 text-center text-rose-300 text-xs font-bold space-y-1 flex flex-col justify-center items-center h-full min-h-[200px]">
+          <span class="material-symbols-outlined text-3xl text-rose-400">no_photography</span>
+          <div>${errMsg}</div>
+        </div>
+      `;
+    }
+
+    async function closeQrScannerModal() {
+      document.getElementById('qr-modal').classList.add('hidden');
+      if (html5QrCodeScanner && isScanning) {
+        try {
+          await html5QrCodeScanner.stop();
+        } catch (err) {
+          console.warn(err);
+        }
+        isScanning = false;
+      }
+    }
+
+    function openPrintModal() {
+      const modal = document.getElementById('print-modal');
+      const grid = document.getElementById('print-tickets-grid');
+      modal.classList.remove('hidden');
+
+      if (queueList.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-center text-slate-400 py-6 font-bold text-xs">整理券データがありません。「+1名 発行」を押してください。</div>';
+        return;
+      }
+
+      grid.innerHTML = queueList.map(q => {
+        const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(q.ticket)}`;
+        const isRC = q.type === 'RC';
+        return `
+          <div class="bg-white border-2 ${isRC ? 'border-amber-400' : 'border-sky-400'} p-2.5 rounded-2xl flex flex-col items-center justify-between text-center space-y-1.5 shadow-sm">
+            <div class="text-[11px] font-black ${isRC ? 'text-amber-800' : 'text-sky-800'}">
+              ${config[q.type].name}
+            </div>
+            <div class="font-mono font-black text-xl text-slate-900">${q.ticket}</div>
+            <img src="${qrApiUrl}" alt="QR" class="w-20 h-20 border p-1 rounded-lg">
+            <div class="text-[9px] font-bold text-slate-400">ブースでQRスキャン</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function closePrintModal() {
+      document.getElementById('print-modal').classList.add('hidden');
+    }
+
+    // Render Functions
+    function renderAll() {
+      renderStaffView();
+      renderMonitorView();
+    }
+
+    function renderStaffView() {
+      // RC Staff Render
+      document.getElementById('staff-rc-wait').innerText = calculateWaitTime('RC');
+      const rcWaiting = queueList.filter(q => q.type === 'RC' && q.status === '待機中');
+      const rcCalling = queueList.filter(q => q.type === 'RC' && q.status === '呼び出し中');
+
+      document.getElementById('staff-rc-count').innerText = rcWaiting.length;
+      document.getElementById('staff-rc-calling-summary').innerText = rcCalling.length > 0 ? rcCalling.map(q => q.ticket).join(', ') : '-';
+      document.getElementById('staff-rc-waiting-box').innerHTML = rcWaiting.length > 0 ? rcWaiting.map(q => `
+        <span class="bg-amber-100 text-amber-900 border border-amber-300 font-mono font-black text-xs px-2 py-0.5 rounded-lg">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-[11px] font-bold">待機中の整理券はありません</span>';
+
+      // BS Staff Render
+      document.getElementById('staff-bs-wait').innerText = calculateWaitTime('BS');
+      const bsWaiting = queueList.filter(q => q.type === 'BS' && q.status === '待機中');
+      const bsCalling = queueList.filter(q => q.type === 'BS' && q.status === '呼び出し中');
+
+      document.getElementById('staff-bs-count').innerText = bsWaiting.length;
+      document.getElementById('staff-bs-calling-summary').innerText = bsCalling.length > 0 ? bsCalling.map(q => q.ticket).join(', ') : '-';
+      document.getElementById('staff-bs-waiting-box').innerHTML = bsWaiting.length > 0 ? bsWaiting.map(q => `
+        <span class="bg-sky-100 text-sky-900 border border-sky-300 font-mono font-black text-xs px-2 py-0.5 rounded-lg">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-[11px] font-bold">待機中の整理券はありません</span>';
+    }
+
+    function renderMonitorView() {
+      // RC Monitor Render
+      document.getElementById('mon-rc-wait').innerText = calculateWaitTime('RC');
+      const rcCalling = queueList.filter(q => q.type === 'RC' && q.status === '呼び出し中');
+      const rcWaiting = queueList.filter(q => q.type === 'RC' && q.status === '待機中');
+
+      document.getElementById('mon-rc-calling-box').innerHTML = rcCalling.length > 0 ? rcCalling.map(q => `
+        <span class="bg-emerald-500 text-white font-mono font-black text-2xl sm:text-4xl md:text-5xl px-3.5 py-1.5 rounded-xl sm:rounded-2xl shadow-lg border-2 border-emerald-300 pulse-ring">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-xs sm:text-base font-bold">呼び出し中の番号はありません</span>';
+
+      document.getElementById('mon-rc-waiting-num').innerText = rcWaiting.length;
+      document.getElementById('mon-rc-waiting-box').innerHTML = rcWaiting.length > 0 ? rcWaiting.map(q => `
+        <span class="bg-slate-200 text-slate-800 font-mono font-extrabold text-xs sm:text-lg px-2.5 py-0.5 rounded-lg border border-slate-300">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-[11px] sm:text-xs font-bold">現在お待ちの方はいません</span>';
+
+      // BS Monitor Render
+      document.getElementById('mon-bs-wait').innerText = calculateWaitTime('BS');
+      const bsCalling = queueList.filter(q => q.type === 'BS' && q.status === '呼び出し中');
+      const bsWaiting = queueList.filter(q => q.type === 'BS' && q.status === '待機中');
+
+      document.getElementById('mon-bs-calling-box').innerHTML = bsCalling.length > 0 ? bsCalling.map(q => `
+        <span class="bg-emerald-500 text-white font-mono font-black text-2xl sm:text-4xl md:text-5xl px-3.5 py-1.5 rounded-xl sm:rounded-2xl shadow-lg border-2 border-emerald-300 pulse-ring">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-xs sm:text-base font-bold">呼び出し中の番号はありません</span>';
+
+      document.getElementById('mon-bs-waiting-num').innerText = bsWaiting.length;
+      document.getElementById('mon-bs-waiting-box').innerHTML = bsWaiting.length > 0 ? bsWaiting.map(q => `
+        <span class="bg-slate-200 text-slate-800 font-mono font-extrabold text-xs sm:text-lg px-2.5 py-0.5 rounded-lg border border-slate-300">
+          ${q.ticket}
+        </span>
+      `).join('') : '<span class="text-slate-400 text-[11px] sm:text-xs font-bold">現在お待ちの方はいません</span>';
+    }
+
+    // Switch View Mode
+    function switchMode(mode) {
+      const staffView = document.getElementById('staff-view');
+      const monitorView = document.getElementById('monitor-view');
+      const staffBtn = document.getElementById('mode-staff-btn');
+      const monitorBtn = document.getElementById('mode-monitor-btn');
+
+      if (mode === 'staff') {
+        staffView.classList.remove('hidden');
+        monitorView.classList.add('hidden');
+        staffBtn.className = "px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 bg-indigo-600 text-white shadow shrink-0";
+        monitorBtn.className = "px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 text-slate-300 hover:text-white hover:bg-slate-800 shrink-0";
+        window.location.hash = 'staff';
+      } else {
+        monitorView.classList.remove('hidden');
+        staffView.classList.add('hidden');
+        monitorBtn.className = "px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 bg-indigo-600 text-white shadow shrink-0";
+        staffBtn.className = "px-3 py-2 rounded-xl font-bold transition flex items-center space-x-1 text-slate-300 hover:text-white hover:bg-slate-800 shrink-0";
+        window.location.hash = 'monitor';
+      }
+    }
+
+    // Open Monitor in New Window
+    function openMonitorWindow() {
+      const url = window.location.href.split('#')[0] + '#monitor';
+      window.open(url, 'EventQueueMonitor', 'width=1280,height=720,menubar=no,toolbar=no,location=no');
+    }
+
+    // Fullscreen Toggle
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+          console.warn("Fullscreen request failed", err);
+        });
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+    }
+
+    // Audio Chime Synth (Web Audio API)
+    let audioCtx = null;
+
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function unlockAudio() {
+      getAudioContext();
+    }
+
+    function testSound() {
+      unlockAudio();
+      playChimeSound();
+    }
+
+    function playChimeSound() {
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(() => playChimeSound()).catch(e => console.warn(e));
+          return;
+        }
+
+        const now = ctx.currentTime;
+        
+        // Tone 1: High E (659.25Hz)
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(659.25, now);
+        gain1.gain.setValueAtTime(0, now);
+        gain1.gain.linearRampToValueAtTime(0.4, now + 0.05);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.9);
+
+        // Tone 2: High C (523.25Hz)
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(523.25, now + 0.25);
+        gain2.gain.setValueAtTime(0, now + 0.25);
+        gain2.gain.linearRampToValueAtTime(0.4, now + 0.30);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(now + 0.25);
+        osc2.stop(now + 1.2);
+      } catch(e) {
+        console.warn("Audio Context Error", e);
+      }
+    }
+
+    // Initialize Page
+    window.onload = function() {
+      loadState();
+      
+      // Auto unlock audio on any user interaction
+      ['click', 'touchstart', 'keydown'].forEach(evt => {
+        document.addEventListener(evt, unlockAudio, { once: false });
+      });
+
+      // Hash based mode init
+      if (window.location.hash === '#monitor') {
+        switchMode('monitor');
+      } else {
+        switchMode('staff');
+      }
+
+      renderAll();
+    };
+
+    // Listen to window focus/storage events
+    window.addEventListener('storage', () => {
+      loadState();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
